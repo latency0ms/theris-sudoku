@@ -60,6 +60,34 @@
     --error-color: #ff4d4d;
 }
 
+[data-theme="sakura"] {
+    --bg-color: #160a12;
+    --glass-bg: rgba(40, 16, 32, 0.5);
+    --glass-border: rgba(255, 110, 199, 0.12);
+    --accent-color: #ff6ec7;
+    --accent-hover: #ff9ade;
+    --text-main: #ffeaf6;
+    --text-secondary: #c79ab1;
+    --grid-border: rgba(255, 255, 255, 0.08);
+    --cell-highlight: rgba(255, 110, 199, 0.1);
+    --cell-active: rgba(255, 110, 199, 0.2);
+    --error-color: #ff4d6d;
+}
+
+[data-theme="solar"] {
+    --bg-color: #120d03;
+    --glass-bg: rgba(40, 30, 8, 0.5);
+    --glass-border: rgba(255, 183, 3, 0.12);
+    --accent-color: #ffb703;
+    --accent-hover: #ffd166;
+    --text-main: #fff6e0;
+    --text-secondary: #c9b98a;
+    --grid-border: rgba(255, 255, 255, 0.08);
+    --cell-highlight: rgba(255, 183, 3, 0.1);
+    --cell-active: rgba(255, 183, 3, 0.2);
+    --error-color: #ff5c5c;
+}
+
 * {
     box-sizing: border-box;
     margin: 0;
@@ -80,6 +108,42 @@ body {
     overflow-x: hidden;
     overflow-y: auto; /* Allow scrolling on short mobile screens */
     position: relative;
+    transition: background-color 0.5s ease, color 0.5s ease;
+}
+
+/* Slow-drifting aurora blobs behind the particle field */
+body::before,
+body::after {
+    content: "";
+    position: fixed;
+    z-index: -2;
+    pointer-events: none;
+    width: 70vmax;
+    height: 70vmax;
+    border-radius: 50%;
+    opacity: 0.1;
+    background: radial-gradient(circle, var(--accent-color) 0%, transparent 65%);
+}
+
+body::before {
+    top: -20vmax;
+    left: -15vmax;
+    animation: drift-a 46s ease-in-out infinite alternate;
+}
+
+body::after {
+    bottom: -25vmax;
+    right: -10vmax;
+    background: radial-gradient(circle, var(--accent-hover) 0%, transparent 65%);
+    animation: drift-b 38s ease-in-out infinite alternate;
+}
+
+@keyframes drift-a {
+    to { transform: translate(30vmax, 25vmax) scale(1.25); }
+}
+
+@keyframes drift-b {
+    to { transform: translate(-25vmax, -20vmax) scale(1.15); }
 }
 
 #bg-canvas {
@@ -107,8 +171,18 @@ body {
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-float);
+    transition: box-shadow 0.5s ease;
     animation: slideUp 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
     margin: auto; /* Ensure centering when overflow occurs */
+}
+
+/* End-game glow: accent burst on win, red flare on loss */
+.app-container.glow-win {
+    box-shadow: 0 0 90px 14px var(--accent-color);
+}
+
+.app-container.glow-lose {
+    box-shadow: 0 0 90px 14px var(--error-color);
 }
 
 @keyframes slideUp {
@@ -132,10 +206,17 @@ header {
 }
 
 .title-highlight {
-    background: linear-gradient(135deg, #fff 0%, var(--accent-color) 100%);
+    background: linear-gradient(135deg, #fff 0%, var(--accent-color) 50%, #fff 100%);
+    background-size: 200% auto;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
+    animation: shimmer 6s ease-in-out infinite alternate;
+}
+
+@keyframes shimmer {
+    from { background-position: 0% center; }
+    to { background-position: 100% center; }
 }
 
 #timer {
@@ -205,6 +286,10 @@ header {
     cursor: pointer;
     transition: var(--transition);
     user-select: none;
+}
+
+.cell:hover {
+    background: rgba(255, 255, 255, 0.14);
 }
 
 /* Rows are ARIA landmarks only — display:contents lets the cells
@@ -342,6 +427,14 @@ header {
     font-size: 22px;
     font-weight: 700;
     color: var(--text-main);
+    transition: var(--transition);
+}
+
+/* Brief flash when the same key is pressed on the physical keyboard */
+.num-btn.flash {
+    background: var(--cell-active);
+    border-color: var(--accent-color);
+    transform: scale(0.94);
 }
 
 .num-btn:hover {
@@ -380,6 +473,14 @@ header {
     box-shadow: 0 40px 80px rgba(0,0,0,0.5);
     max-width: 80%;
     border: 1px solid var(--glass-border);
+    animation: modal-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+
+@keyframes modal-in {
+    from {
+        opacity: 0;
+        transform: translateY(24px) scale(0.92);
+    }
 }
 
 .modal h2 {
@@ -429,6 +530,18 @@ header {
 
 .cell-value {
     line-height: 1;
+}
+
+/* Pop-in animation when a value is placed */
+.cell-value.pop {
+    display: inline-block;
+    animation: pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+@keyframes pop {
+    0% { transform: scale(0.3); opacity: 0; }
+    60% { transform: scale(1.18); }
+    100% { transform: scale(1); opacity: 1; }
 }
 
 .note-digit {

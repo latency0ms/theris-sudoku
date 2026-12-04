@@ -81,6 +81,8 @@ class SudokuUI {
         } else {
             document.documentElement.setAttribute('data-theme', theme);
         }
+        // Let the particle background pick up the new accent color
+        document.dispatchEvent(new CustomEvent('themechange'));
     }
 
     /**
@@ -205,6 +207,7 @@ class SudokuUI {
                 e.preventDefault();
                 this.handleRedo();
             } else if (e.key >= '1' && e.key <= '9') {
+                this.flashNumpad(e.key);
                 this.handleInput(parseInt(e.key));
             } else if (e.key === 'Backspace' || e.key === 'Delete') {
                 this.handleInput(0);
@@ -267,6 +270,7 @@ class SudokuUI {
                 this.triggerErrorAnimation(row, col);
             } else {
                 this.playAudio('input');
+                if (val !== 0) this.flashValue(row, col);
             }
             this.renderGrid();
         }
@@ -351,6 +355,30 @@ class SudokuUI {
         this.timerEl.textContent = this.state.formatTime();
     }
 
+    flashValue(row, col) {
+        const valueEl = this.cellEls[row][col].valueEl;
+        valueEl.classList.remove('pop');
+        void valueEl.offsetWidth; // restart the animation
+        valueEl.classList.add('pop');
+        setTimeout(() => valueEl.classList.remove('pop'), 300);
+    }
+
+    flashNumpad(key) {
+        const btn = document.querySelector(`.num-btn[data-val="${key}"]`);
+        if (!btn) return;
+        btn.classList.add('flash');
+        setTimeout(() => btn.classList.remove('flash'), 150);
+    }
+
+    triggerEndGlow(won) {
+        const container = document.querySelector('.app-container');
+        container.classList.remove('glow-win', 'glow-lose');
+        void container.offsetWidth;
+        container.classList.add(won ? 'glow-win' : 'glow-lose');
+        clearTimeout(this._glowTimer);
+        this._glowTimer = setTimeout(() => container.classList.remove('glow-win', 'glow-lose'), 2000);
+    }
+
     triggerErrorAnimation(row, col) {
         const cell = this.cellEls[row][col].cell;
         cell.classList.remove('error');
@@ -367,6 +395,13 @@ class SudokuUI {
             } else {
                 this.playSadSound();
             }
+            this.triggerEndGlow(won);
+
+            // Replay the modal entrance animation
+            const modal = this.overlayEl.querySelector('.modal');
+            modal.style.animation = 'none';
+            void modal.offsetWidth;
+            modal.style.animation = '';
         }
         this.modalTitle.textContent = won ? 'Puzzle Solved!' : 'Game Over';
         this.modalMsg.textContent = won
