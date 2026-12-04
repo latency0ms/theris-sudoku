@@ -15,11 +15,13 @@ Theris Sudoku is a polished, browser-based logic game that marries classical puz
 ### 🎮 Gameplay
 - **Four Calibrated Difficulties**: Easy, Medium, Hard, or Expert — each puzzle mathematically guaranteed to have exactly one unique solution via backtracking verification.
 - **Professional Input Flow**: Seamless cell → number interaction model for efficiency and precision.
+- **Keyboard Navigation**: Arrow keys move the selection (with edge wrapping); `1–9` place digits, `Backspace`/`Delete` clears, `N` toggles note mode, `Ctrl+Z` / `Ctrl+Y` undo & redo.
 - **Smart Highlighting**: Active row/col/3×3 block emphasis plus matching-number highlighting across the board.
+- **Session Recovery**: The in-progress game is persisted to `localStorage` on every move and resumes seamlessly after a refresh.
 
 ### 🛠️ Pro Tools
 - **Logic-Based Hint Engine** — Walks Sudoku techniques (Naked Singles → Hidden Singles) before falling back to direct solution fill. Tracks hint count per game (`game.hintUsed`).
-- **Undo/Redo**: Command-pattern history stack for full move traversal.
+- **Undo/Redo**: Command-pattern history stack (values, pencil notes and the mistake counter are all tracked) for full move traversal.
 - **Note Mode**: Dedicated pencil-mark system for Expert puzzle strategy (3D array `notes[row][col][]` backend).
 - **Persistent Theme Selection** — your preference (Deep Space, Nordic Frost, Midnight Purple, Emerald Neon) remembered across page reloads via `localStorage`.
 

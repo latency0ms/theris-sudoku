@@ -54,16 +54,16 @@ The Engine is responsible for the mathematical validity of the Sudoku grid. It o
 Acts as the single source of truth for the active game session.
 
 *   **Mutable State Management**: Tracks the current board, initial clues, player notes (pencil marks), and mistake counters.
-*   **Command Pattern (Undo/Redo)**: Implements dual stacks (`history` and `redoStack`) to allow players to traverse through previous board states.
-*   **Persistence Engine**: Interfaces with `localStorage` to serialize the game state, enabling seamless session recovery across browser refreshes.
-*   **Heuristic Hint System**: Provides intelligent assistance using the **Naked Singles** and **Hidden Singles** algorithms.
+*   **Command Pattern (Undo/Redo)**: Implements dual stacks (`history` and `redoStack`) to allow players to traverse through previous board states. History entries are typed commands covering value moves, note toggles and the mistake counter, so undoing a wrong entry also gives the mistake back.
+*   **Persistence Engine**: Interfaces with `localStorage` to serialize the game state (plus a save timestamp for clock continuity), enabling seamless session recovery across browser refreshes. Saves are shape-validated on load and rejected gracefully if corrupted.
+*   **Heuristic Hint System**: Provides intelligent assistance using the **Naked Singles** and **Hidden Singles** algorithms. Hint placement is routed through the same command pipeline as user moves, keeping history and win detection consistent.
 
 ### SudokuUI (The View Layer)
 **File:** `ui.js`  
 Handles the orchestration of the user interface and sensory engagement.
 
-*   **Reactive Rendering**: Rebuilds the DOM grid dynamically based on state changes, managing cell highlighting for related rows/columns/boxes.
-*   **Input Orchestration**: A unified interface for mouse clicks, touch interactions, and keyboard mapped inputs (e.g., `1-9`, `Backspace`, `N` for Note mode).
+*   **Reactive Rendering**: The 81-cell grid is built once and then mutated in place on every state change (no teardown, zero layout shift), managing cell highlighting for related rows/columns/boxes.
+*   **Input Orchestration**: A unified interface for mouse clicks, touch interactions, and keyboard mapped inputs (`1-9`, `Backspace`, `N` for Note mode, arrow-key navigation, `Ctrl+Z`/`Ctrl+Y` for undo/redo).
 *   **Sensory Feedback Engine**: Integrates the Web Audio API to trigger procedural soundscapes during gameplay events.
 
 ---

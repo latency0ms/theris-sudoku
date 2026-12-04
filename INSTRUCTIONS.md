@@ -1,5 +1,7 @@
 # 🛠️ Implementation Roadmap: Theris Sudoku
 
+> **Status note:** Phases 1–4 are implemented in the current codebase, with the exception of AC-3 constraint propagation, the Tier-3 "Peek Mode" hint, and full screen-reader/ARIA support, which remain aspirational. See IMPROVEMENT-PLAN.md for the live roadmap.
+
 This document serves as the technical blueprint for constructing the Theris Sudoku application. The roadmap follows a high-precision engineering approach, prioritizing mathematical integrity and a premium, "Apple-style" user experience.
 
 ---

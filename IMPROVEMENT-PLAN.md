@@ -12,8 +12,11 @@ This document outlines the structured approach for improving the Theris Sudoku p
 
 ### Phase 1: Core Stability Issues
 - **localStorage Persistence**: Fixed engine method loss after reloads by implementing proper serialization/deserialization
+- **Session Recovery Wired**: Save/load is now actually connected to the UI — every move persists and a refresh resumes the session (with clock continuity) 🛠️ (IMPLEMENTED)
 - **Audio System Optimization**: Replaced per-interaction AudioContext creation with shared instance to prevent browser throttling 🛠️ (IMPLEMENTED)
-- **Code Duplication**: Eliminated redundant constraint validation logic across modules
+- **Code Duplication**: Eliminated redundant constraint validation logic across modules (state now delegates to `engine.isValid`)
+- **Undo/Redo Consistency**: History now tracks pencil notes and the mistake counter; undoing a wrong entry gives the mistake back 🛠️ (IMPLEMENTED)
+- **Timer Accuracy**: Clock freezes on win/loss instead of running forever 🛠️ (IMPLEMENTED)
 
 ---
 
@@ -21,9 +24,9 @@ This document outlines the structured approach for improving the Theris Sudoku p
 
 ### Phase 2: Performance & Technical Debt
 - Implement technique-based difficulty classification instead of clue-count approach 🔧
-- Add keyboard arrow navigation with boundary wrapping and accessibility features 🎮
+- Add keyboard arrow navigation with boundary wrapping and accessibility features 🎮 ✅ (IMPLEMENTED — arrow keys wrap at edges; ARIA grid roles added)
 - Create clear cell button for improved mobile UX 📱 (IMPLEMENTED)
-- Standardize magic numbers into descriptive constants throughout codebase 🔢
+- Standardize magic numbers into descriptive constants throughout codebase 🔢 (PARTIAL — e.g. `MAX_MISTAKES`; full pass pending)
 - Verify timer functionality is working correctly after recent changes ✅ (VERIFIED)
 
 ### Phase 3: Feature Enhancement  

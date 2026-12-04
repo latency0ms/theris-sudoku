@@ -2,20 +2,20 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Theris Sudoku</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <canvas id="bg-canvas"></canvas>
-    <div class="app-container">
+    <main class="app-container">
         <header>
             <h1 class="app-title">Theris <span class="title-highlight">Sudoku</span></h1>
             <div id="timer">0:00</div>
         </header>
 
         <!-- Game Grid -->
-        <div id="sudoku-grid" class="grid"></div>
+        <div id="sudoku-grid" class="grid" role="grid" aria-label="Sudoku board"></div>
 
         <!-- Controls Area -->
         <div class="controls">
@@ -38,7 +38,7 @@
                 <button id="redo-btn" title="Redo">↻</button>
                 <button id="clear-btn" title="Clear Cell">✕</button>
                 <button id="hint-btn" title="Hint">💡</button>
-                <button id="note-toggle" title="Note Mode" class="action-btn">✏️</button>
+                <button id="note-toggle" title="Note Mode" class="action-btn" aria-pressed="false">✏️</button>
             </div>
 
 
@@ -66,7 +66,7 @@
         </div>
 
         <footer class="app-credits">Developed with love ❤️ for Theresa</footer>
-    </div>
+    </main>
 
 
     <script src="confetti.js"></script>

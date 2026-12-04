@@ -7,19 +7,30 @@ class SudokuUI {
     constructor() {
         this.engine = new SudokuEngine();
         this.state = new SudokuState(this.engine);
-        
+
         this.selectedCell = null; // {row, col}
         this.noteMode = false; // Toggle for note entry
-        
+
         // Shared AudioContext to prevent browser throttling
         this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        
+        // Browsers keep the context suspended until a user gesture; unlock it on first interaction
+        const unlockAudio = () => {
+            if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+        };
+        window.addEventListener('pointerdown', unlockAudio, { once: true });
+        window.addEventListener('keydown', unlockAudio, { once: true });
+
         // DOM Elements
         this.gridEl = document.getElementById('sudoku-grid');
         this.timerEl = document.getElementById('timer');
         this.overlayEl = document.getElementById('overlay');
         this.modalTitle = document.getElementById('modal-title');
         this.modalMsg = document.getElementById('modal-msg');
+        this.noteToggleBtn = document.getElementById('note-toggle');
+
+        // Cell element cache for in-place rendering:
+        // this.cellEls[row][col] = { cell, valueEl, noteEls }
+        this.cellEls = [];
 
         this.init();
     }
@@ -34,8 +45,19 @@ class SudokuUI {
             btn.classList.toggle('active', btn.dataset.theme === savedTheme || (!savedTheme && btn.dataset.theme === 'default'));
         });
 
-        // Start a fresh game on load (no persistence)
-        this.startNewGame('medium');
+        // Build the grid shell once; values are updated in place afterwards
+        this.buildGrid();
+
+        // Resume a saved session if one exists, otherwise start fresh
+        if (this.state.loadFromLocalStorage()) {
+            this.renderGrid();
+            this.updateTimerDisplay();
+            this.syncDifficultyButtons(this.state.game.difficulty);
+            if (this.state.game.status === 'won') this.showGameOver(true, true);
+            else if (this.state.game.status === 'lost') this.showGameOver(false, true);
+        } else {
+            this.startNewGame('medium');
+        }
 
         this.setupEventListeners();
     }
@@ -45,7 +67,9 @@ class SudokuUI {
      */
     startNewGame(difficulty) {
         this.selectedCell = null; // Reset selection for new game
+        this.setNoteMode(false);
         this.state.newGame(difficulty);
+        this.syncDifficultyButtons(difficulty);
         this.renderGrid();
         this.updateTimerDisplay();
         this.overlayEl.classList.add('hidden');
@@ -59,29 +83,71 @@ class SudokuUI {
         }
     }
 
+    /**
+     * Builds the 81 cells (grouped in ARIA rows) exactly once.
+     * renderGrid() then mutates them in place — no teardown, no layout shift.
+     */
+    buildGrid() {
+        this.gridEl.innerHTML = '';
+        this.cellEls = [];
+
+        for (let r = 0; r < 9; r++) {
+            const rowEl = document.createElement('div');
+            rowEl.className = 'grid-row';
+            rowEl.setAttribute('role', 'row');
+            this.cellEls[r] = [];
+
+            for (let c = 0; c < 9; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.setAttribute('role', 'gridcell');
+                cell.setAttribute('aria-label', `Row ${r + 1}, column ${c + 1}`);
+                cell.addEventListener('click', () => this.selectCell(r, c));
+
+                const notesEl = document.createElement('div');
+                notesEl.className = 'cell-notes';
+                const noteEls = [];
+                for (let n = 1; n <= 9; n++) {
+                    const noteDigit = document.createElement('div');
+                    noteDigit.className = 'note-digit';
+                    notesEl.appendChild(noteDigit);
+                    noteEls.push(noteDigit);
+                }
+
+                const valueEl = document.createElement('span');
+                valueEl.className = 'cell-value';
+
+                cell.appendChild(notesEl);
+                cell.appendChild(valueEl);
+                rowEl.appendChild(cell);
+                this.cellEls[r][c] = { cell, valueEl, noteEls };
+            }
+
+            this.gridEl.appendChild(rowEl);
+        }
+    }
+
     setupEventListeners() {
         // Theme Selection
         document.querySelectorAll('.btn-theme').forEach(btn => {
             btn.addEventListener('click', (e) => {
-                const theme = e.target.dataset.theme;
+                const theme = e.currentTarget.dataset.theme;
                 this.setTheme(theme);
                 if (theme === 'default') {
                     localStorage.removeItem('sudoku_theme');
                 } else {
                     localStorage.setItem('sudoku_theme', theme);
                 }
-                
+
                 document.querySelectorAll('.btn-theme').forEach(b => b.classList.remove('active'));
-                e.target.classList.add('active');
+                e.currentTarget.classList.add('active');
             });
         });
 
         // Difficulty Selection
         document.querySelectorAll('.btn-diff').forEach(btn => {
             btn.addEventListener('click', (e) => {
-                document.querySelectorAll('.btn-diff').forEach(b => b.classList.remove('active'));
-                e.target.classList.add('active');
-                this.startNewGame(e.target.dataset.diff);
+                this.startNewGame(e.currentTarget.dataset.diff);
             });
         });
 
@@ -95,30 +161,30 @@ class SudokuUI {
 
         // Action Buttons
         document.getElementById('undo-btn').addEventListener('click', () => {
-            if (this.state.undo()) this.renderGrid();
-            this.playAudio('undo');
+            if (this.state.undo()) {
+                this.renderGrid();
+                this.playAudio('undo');
+            }
         });
         document.getElementById('redo-btn').addEventListener('click', () => {
-            if (this.state.redo()) this.renderGrid();
-            this.playAudio('redo');
+            if (this.state.redo()) {
+                this.renderGrid();
+                this.playAudio('redo');
+            }
         });
         document.getElementById('hint-btn').addEventListener('click', () => {
             if (this.state.getHint()) {
                 this.renderGrid();
                 this.playAudio('hint');
+                if (this.state.game.status === 'won') this.showGameOver(true);
             }
         });
 
-        document.getElementById('note-toggle').addEventListener('click', (e) => {
-            this.noteMode = !this.noteMode;
-            e.target.classList.toggle('active', this.noteMode);
-            this.playAudio('input');
-        });
+        this.noteToggleBtn.addEventListener('click', () => this.setNoteMode(!this.noteMode));
 
         // Clear button
         document.getElementById('clear-btn').addEventListener('click', () => {
             if (this.selectedCell) {
-                const { row, col } = this.selectedCell;
                 this.handleInput(0);  // Clear the cell by setting it to 0
                 this.playAudio('input');
             }
@@ -129,28 +195,57 @@ class SudokuUI {
             this.startNewGame(this.state.game.difficulty);
         });
 
-
-
         // Keyboard Support
         window.addEventListener('keydown', (e) => {
-            if (e.key >= '1' && e.key <= '9') {
+            if (e.ctrlKey && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                if (e.shiftKey) this.handleRedo();
+                else this.handleUndo();
+            } else if (e.ctrlKey && e.key.toLowerCase() === 'y') {
+                e.preventDefault();
+                this.handleRedo();
+            } else if (e.key >= '1' && e.key <= '9') {
                 this.handleInput(parseInt(e.key));
             } else if (e.key === 'Backspace' || e.key === 'Delete') {
                 this.handleInput(0);
-            } else if (e.key.toLowerCase() === 'n') {
+            } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'n') {
                 // Keyboard shortcut to toggle Note Mode
-                const btn = document.getElementById('note-toggle');
-                this.noteMode = !this.noteMode;
-                btn.classList.toggle('active', this.noteMode);
-                this.playAudio('input');
-            } else if (e.ctrlKey && e.key === 'z') {
+                this.setNoteMode(!this.noteMode);
+            } else if (e.key.startsWith('Arrow')) {
                 e.preventDefault();
-                if (this.state.undo()) this.renderGrid();
+                this.moveSelection(e.key);
             }
         });
 
         // Start timer loop for UI update
         setInterval(() => this.updateTimerDisplay(), 1000);
+    }
+
+    handleUndo() {
+        if (this.state.undo()) {
+            this.renderGrid();
+            this.playAudio('undo');
+        }
+    }
+
+    handleRedo() {
+        if (this.state.redo()) {
+            this.renderGrid();
+            this.playAudio('redo');
+        }
+    }
+
+    setNoteMode(active) {
+        this.noteMode = active;
+        this.noteToggleBtn.classList.toggle('active', active);
+        this.noteToggleBtn.setAttribute('aria-pressed', String(active));
+        if (active) this.playAudio('input');
+    }
+
+    syncDifficultyButtons(difficulty) {
+        document.querySelectorAll('.btn-diff').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.diff === difficulty);
+        });
     }
 
     handleInput(val) {
@@ -186,52 +281,46 @@ class SudokuUI {
             return;
         }
 
-        this.gridEl.innerHTML = '';
         const board = this.state.game.currentBoard;
         const initial = this.state.game.initialBoard;
+        const notes = this.state.game.notes;
+        const sel = this.selectedCell;
 
         for (let r = 0; r < 9; r++) {
             for (let c = 0; c < 9; c++) {
-                const cell = document.createElement('div');
-                cell.className = 'cell';
-                if (initial[r][c] !== 0) cell.classList.add('initial');
-                else if (board[r][c] !== 0) cell.classList.add('user-input');
-
+                const { cell, valueEl, noteEls } = this.cellEls[r][c];
                 const val = board[r][c];
+
+                // Base state classes
+                cell.classList.toggle('initial', initial[r][c] !== 0);
+                cell.classList.toggle('user-input', initial[r][c] === 0 && val !== 0);
+
+                // Selection & highlighting logic
+                let isSelected = false;
+                let isHighlight = false;
+                if (sel) {
+                    isSelected = sel.row === r && sel.col === c;
+                    if (!isSelected) {
+                        const sameBox = Math.floor(sel.row / 3) === Math.floor(r / 3) &&
+                                        Math.floor(sel.col / 3) === Math.floor(c / 3);
+                        isHighlight = sel.row === r || sel.col === c || sameBox ||
+                                      (val !== 0 && val === board[sel.row][sel.col]);
+                    }
+                }
+                cell.classList.toggle('selected', isSelected);
+                cell.classList.toggle('highlight', isHighlight);
+
+                // Value vs. pencil notes
                 if (val === 0) {
-                    // Render Notes if cell is empty
-                    const notesContainer = document.createElement('div');
-                    notesContainer.className = 'cell-notes';
-
+                    valueEl.textContent = '';
+                    cell.classList.add('show-notes');
                     for (let n = 1; n <= 9; n++) {
-                        const noteDigit = document.createElement('div');
-                        noteDigit.className = 'note-digit';
-                        const hasNote = this.state.game.notes[r][c].includes(n);
-                        noteDigit.textContent = hasNote ? n : '';
-                        notesContainer.appendChild(noteDigit);
+                        noteEls[n - 1].textContent = notes[r][c].includes(n) ? String(n) : '';
                     }
-                    cell.appendChild(notesContainer);
                 } else {
-                    cell.textContent = val;
+                    valueEl.textContent = String(val);
+                    cell.classList.remove('show-notes');
                 }
-
-                // Selection & Highlighting logic
-                if (this.selectedCell && this.selectedCell.row === r && this.selectedCell.col === c) {
-                    cell.classList.add('selected');
-                } else if (this.selectedCell) {
-                    const { row, col } = this.selectedCell;
-                    const cellVal = board[r][c];
-                    if (row === r || col === c || 
-                        (Math.floor(row/3) === Math.floor(r/3) && Math.floor(col/3) === Math.floor(c/3))) {
-                        cell.classList.add('highlight');
-                    }
-                    if (cellVal !== 0 && cellVal === board[row][col]) {
-                        cell.classList.add('highlight');
-                    }
-                }
-
-                cell.addEventListener('click', () => this.selectCell(r, c));
-                this.gridEl.appendChild(cell);
             }
         }
     }
@@ -241,37 +330,47 @@ class SudokuUI {
         this.renderGrid();
     }
 
-    updateTimerDisplay() {
-        if (this.state.game.startTime) {
-            const elapsed = Math.floor((Date.now() - this.state.game.startTime) / 1000);
-            const mins = Math.floor(elapsed / 60);
-            const secs = elapsed % 60;
-            this.timerEl.textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
+    /**
+     * Arrow-key navigation with edge wrapping
+     */
+    moveSelection(key) {
+        if (!this.selectedCell) {
+            this.selectedCell = { row: 0, col: 0 };
         } else {
-            this.timerEl.textContent = this.state.formatTime();
+            let { row, col } = this.selectedCell;
+            if (key === 'ArrowUp') row = (row + 8) % 9;
+            else if (key === 'ArrowDown') row = (row + 1) % 9;
+            else if (key === 'ArrowLeft') col = (col + 8) % 9;
+            else if (key === 'ArrowRight') col = (col + 1) % 9;
+            this.selectedCell = { row, col };
         }
+        this.renderGrid();
+    }
+
+    updateTimerDisplay() {
+        this.timerEl.textContent = this.state.formatTime();
     }
 
     triggerErrorAnimation(row, col) {
-        // Use a small delay to ensure render updates first if needed’
-        setTimeout(() => {
-            const cells = document.querySelectorAll('.cell');
-            const idx = row * 9 + col;
-            cells[idx].classList.add('error');
-            setTimeout(() => cells[idx].classList.remove('error'), 400);
-        }, 10);
+        const cell = this.cellEls[row][col].cell;
+        cell.classList.remove('error');
+        void cell.offsetWidth; // Force reflow so the shake animation can restart
+        cell.classList.add('error');
+        setTimeout(() => cell.classList.remove('error'), 400);
     }
 
-    showGameOver(won) {
-        if (won) {
-            Confetti.shoot();
-            this.playCheeringSound();
-        } else {
-            this.playSadSound();
+    showGameOver(won, silent = false) {
+        if (!silent) {
+            if (won) {
+                Confetti.shoot();
+                this.playCheeringSound();
+            } else {
+                this.playSadSound();
+            }
         }
         this.modalTitle.textContent = won ? 'Puzzle Solved!' : 'Game Over';
-        this.modalMsg.textContent = won 
-            ? `Great job! Time: ${this.state.formatTime()}` 
+        this.modalMsg.textContent = won
+            ? `Great job! Time: ${this.state.formatTime()}`
             : 'You made too many mistakes.';
         this.overlayEl.classList.remove('hidden');
     }
@@ -354,6 +453,7 @@ class SudokuUI {
      * Simple Web Audio API beeps to avoid needing external mp3 files
      */
     playAudio(type) {
+        if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
         const now = this.audioCtx.currentTime;
 
         if (type === 'input') {
@@ -363,14 +463,14 @@ class SudokuUI {
                 const startOffset = i * 0.04; // Play notes every 40ms
                 const osc = this.audioCtx.createOscillator();
                 const gain = this.audioCtx.createGain();
-                
+
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(freq, now + startOffset);
-                
+
                 gain.gain.setValueAtTime(0, now + startOffset);
                 gain.gain.linearRampToValueAtTime(0.1, now + startOffset + 0.01);
                 gain.gain.exponentialRampToValueAtTime(0.01, now + startOffset + 0.15);
-                
+
                 osc.connect(gain);
                 gain.connect(this.audioCtx.destination);
                 osc.start(now + startOffset);
